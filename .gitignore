@@ -1,0 +1,17 @@
+# Local source portraits (keep private / untracked)
+assets/portrait.jpg
+assets/portrait.*
+assets/IMG_*.jpg
+assets/IMG_*.jpeg
+assets/*.jpg
+assets/*.jpeg
+assets/*.png
+
+# Python artifacts
+__pycache__/
+*.py[cod]
+.venv/
+
+# OS / Editor files
+.DS_Store
+Thumbs.db

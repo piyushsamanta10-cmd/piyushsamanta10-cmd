@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 320" width="420" height="320" role="img" aria-label="Animated futuristic hooded developer illustration with subtle emerald and cyan glitch effects">
+  <defs>
+    <linearGradient id="dgBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D1117"/>
+      <stop offset="65%" stop-color="#111A22"/>
+      <stop offset="100%" stop-color="#06281E"/>
+    </linearGradient>
+    <radialGradient id="dgAura" cx="50%" cy="55%" r="50%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.28"/>
+      <stop offset="55%" stop-color="#065F46" stop-opacity="0.1"/>
+      <stop offset="100%" stop-color="#0D1117" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="screenGlow" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#064E3B"/>
+      <stop offset="50%" stop-color="#0D2821"/>
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0.45"/>
+    </linearGradient>
+    <linearGradient id="dgBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#30363D"/>
+      <stop offset="50%" stop-color="#10B981" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0.55"/>
+    </linearGradient>
+    <filter id="dgGlow" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="2.8" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+    <clipPath id="dgClip">
+      <rect x="3" y="3" width="414" height="314" rx="14" ry="14"/>
+    </clipPath>
+    <clipPath id="screenClip">
+      <polygon points="116,174 304,174 294,254 126,254"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#dgClip)">
+    <rect x="3" y="3" width="414" height="314" fill="url(#dgBg)"/>
+    <circle cx="210" cy="176" r="148" fill="url(#dgAura)"/>
+
+    <!-- Faint background digital rain columns -->
+    <g font-family="'JetBrains Mono', Consolas, monospace" font-size="10" fill="#065F46" opacity="0.45">
+      <text x="34" y="20">1 0 1 1 0<animate attributeName="y" from="-20" to="330" dur="7.5s" repeatCount="indefinite"/></text>
+      <text x="64" y="80">0x50 { }<animate attributeName="y" from="-30" to="330" dur="9s" begin="-2s" repeatCount="indefinite"/></text>
+      <text x="348" y="40">1 1 0 0 1<animate attributeName="y" from="-20" to="330" dur="8.2s" begin="-4s" repeatCount="indefinite"/></text>
+      <text x="380" y="100">&gt;_ 0 1 0<animate attributeName="y" from="-30" to="330" dur="6.8s" begin="-1s" repeatCount="indefinite"/></text>
+    </g>
+
+    <!-- Subtle hexagonal cyber halo behind developer -->
+    <polygon points="210,36 306,90 306,198 210,252 114,198 114,90" fill="none" stroke="#065F46" stroke-opacity="0.5" stroke-width="1.2" stroke-dasharray="6 4"/>
+
+    <!-- Desk Surface -->
+    <line x1="28" y1="264" x2="392" y2="264" stroke="#10B981" stroke-opacity="0.6" stroke-width="1.6"/>
+    <line x1="60" y1="269" x2="360" y2="269" stroke="#065F46" stroke-opacity="0.45" stroke-width="1"/>
+
+    <!-- Floating Code Particles -->
+    <g font-family="'JetBrains Mono', Consolas, monospace" font-weight="700" filter="url(#dgGlow)">
+      <text x="72" y="138" fill="#34D399" font-size="13">{ }
+        <animateTransform attributeName="transform" type="translate" values="0 0;0 -14;0 0" dur="4.2s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.45;0.95;0.45" dur="4.2s" repeatCount="indefinite"/>
+      </text>
+      <text x="320" y="126" fill="#22D3EE" font-size="12">&lt;/&gt;
+        <animateTransform attributeName="transform" type="translate" values="0 0;0 -16;0 0" dur="4.8s" begin="-1.5s" repeatCount="indefinite"/>
+        <animate attributeName="opacity" values="0.4;0.9;0.4" dur="4.8s" begin="-1.5s" repeatCount="indefinite"/>
+      </text>
+      <text x="84" y="218" fill="#10B981" font-size="11">0x50
+        <animateTransform attributeName="transform" type="translate" values="0 0;0 -10;0 0" dur="3.9s" begin="-0.8s" repeatCount="indefinite"/>
+      </text>
+      <text x="326" y="212" fill="#A7F3D0" font-size="11">=&gt; ()
+        <animateTransform attributeName="transform" type="translate" values="0 0;0 -12;0 0" dur="4.5s" begin="-2.2s" repeatCount="indefinite"/>
+      </text>
+    </g>
+
+    <!-- Chromatic Glitch Ghost Layers (subtle occasional horizontal snap) -->
+    <!-- Cyan chromatic glitch offset -->
+    <g opacity="0.42" fill="none" stroke="#22D3EE" stroke-width="1.4">
+      <animateTransform attributeName="transform" type="translate" values="0 0;0 0;3.5 0;-2 0;0 0;0 0" keyTimes="0;0.88;0.90;0.92;0.94;1" dur="6.5s" repeatCount="indefinite"/>
+      <path d="M132,262 C134,218 152,188 172,174 C156,158 152,130 162,100 C172,72 190,60 210,60 C230,60 248,72 258,100 C268,130 264,158 248,174 C268,188 286,218 288,262"/>
+      <polygon points="116,174 304,174 294,254 126,254"/>
+    </g>
+
+    <!-- Bright Emerald chromatic glitch offset -->
+    <g opacity="0.45" fill="none" stroke="#34D399" stroke-width="1.4">
+      <animateTransform attributeName="transform" type="translate" values="0 0;0 0;-3 0;2 0;0 0;0 0" keyTimes="0;0.88;0.90;0.92;0.94;1" dur="6.5s" repeatCount="indefinite"/>
+      <path d="M132,262 C134,218 152,188 172,174 C156,158 152,130 162,100 C172,72 190,60 210,60 C230,60 248,72 258,100 C268,130 264,158 248,174 C268,188 286,218 288,262"/>
+    </g>
+
+    <!-- Main Hooded Developer Silhouette (with gentle breathing float) -->
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0 0;0 -2.5;0 0" dur="4.6s" repeatCount="indefinite"/>
+
+      <!-- Shoulders and Hoodie -->
+      <path d="M126,264 C130,214 150,186 172,174 L248,174 C270,186 290,214 294,264 Z" fill="#131922" stroke="#10B981" stroke-width="1.6"/>
+      <!-- Hood Outer -->
+      <path d="M168,176 C152,158 148,124 160,96 C172,68 190,56 210,56 C230,56 248,68 260,96 C272,124 268,158 252,176 Z" fill="#161B22" stroke="#34D399" stroke-width="1.7"/>
+      <!-- Hood Inner Shadow -->
+      <path d="M178,162 C168,146 168,120 176,100 C184,82 196,74 210,74 C224,74 236,82 244,100 C252,120 252,146 242,162 Z" fill="#090D12" stroke="#065F46" stroke-width="1.2"/>
+
+      <!-- Glowing cyber visor / eyes inside hood -->
+      <g filter="url(#dgGlow)">
+        <rect x="188" y="118" width="14" height="4" rx="2" fill="#34D399">
+          <animate attributeName="opacity" values="0.85;1;0.85;0.2;0.9" keyTimes="0;0.45;0.89;0.91;1" dur="5.2s" repeatCount="indefinite"/>
+        </rect>
+        <rect x="218" y="118" width="14" height="4" rx="2" fill="#34D399">
+          <animate attributeName="opacity" values="0.85;1;0.85;0.2;0.9" keyTimes="0;0.45;0.89;0.91;1" dur="5.2s" repeatCount="indefinite"/>
+        </rect>
+      </g>
+    </g>
+
+    <!-- Futuristic Laptop -->
+    <g>
+      <!-- Laptop Screen Lid (back-facing glowing hologram shell + code display) -->
+      <polygon points="116,174 304,174 294,254 126,254" fill="#0A1016" stroke="#34D399" stroke-width="1.6"/>
+      <polygon points="122,180 298,180 290,248 130,248" fill="url(#screenGlow)" stroke="#10B981" stroke-width="0.9"/>
+
+      <!-- Animated code bars inside laptop screen -->
+      <g clip-path="url(#screenClip)">
+        <g opacity="0.85">
+          <animateTransform attributeName="transform" type="translate" values="0 0;0 -26;0 0" dur="6s" repeatCount="indefinite"/>
+          <rect x="140" y="190" width="58" height="4" rx="2" fill="#34D399"/>
+          <rect x="206" y="190" width="38" height="4" rx="2" fill="#22D3EE"/>
+          <rect x="148" y="202" width="84" height="4" rx="2" fill="#10B981"/>
+          <rect x="148" y="214" width="64" height="4" rx="2" fill="#A7F3D0"/>
+          <rect x="220" y="214" width="44" height="4" rx="2" fill="#10B981"/>
+          <rect x="140" y="226" width="96" height="4" rx="2" fill="#34D399"/>
+          <rect x="148" y="238" width="72" height="4" rx="2" fill="#22D3EE"/>
+          <rect x="140" y="250" width="50" height="4" rx="2" fill="#10B981"/>
+        </g>
+        <!-- Center glowing emerald emblem on laptop back -->
+        <polygon points="210,204 221,215 210,226 199,215" fill="#0D1117" stroke="#34D399" stroke-width="1.4" filter="url(#dgGlow)"/>
+        <text x="210" y="218" text-anchor="middle" fill="#34D399" font-family="'JetBrains Mono', Consolas, monospace" font-size="8.5" font-weight="700">&gt;_</text>
+      </g>
+
+      <!-- Laptop Base -->
+      <polygon points="118,254 302,254 316,264 104,264" fill="#161B22" stroke="#10B981" stroke-width="1.3"/>
+    </g>
+
+    <!-- Bottom Caption Tag -->
+    <text x="210" y="295" text-anchor="middle" fill="#8B949E" font-family="'JetBrains Mono', Consolas, monospace" font-size="11" letter-spacing="1.2">DEV.NODE // LEARNING &amp; BUILDING</text>
+  </g>
+
+  <rect x="3" y="3" width="414" height="314" rx="14" ry="14" fill="none" stroke="url(#dgBorder)" stroke-width="1.4"/>
+</svg>

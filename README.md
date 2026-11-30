@@ -38,29 +38,52 @@
 
 <br />
 
-<!-- 4. Custom Terminal Introduction -->
+<!-- 4. Animated Pac-Man Divider -->
 <div align="center">
   <img
-    src="./assets/terminal.svg"
-    alt="Neofetch-inspired terminal introduction for Piyush Samanta (piyush@developer)"
-    width="860"
+    src="./assets/pacman-divider.svg"
+    alt="Animated emerald Pac-Man and pixel-art ghosts arcade divider"
+    width="100%"
   />
 </div>
 
 <br />
 
+<!-- 5. Personalized ASCII Neofetch Terminal -->
 <div align="center">
-  <img src="./assets/divider.svg" alt="Emerald Nexus section divider" width="100%" />
+  <img
+    src="./assets/terminal.svg"
+    alt="Personalized Emerald Nexus 2.0 Neofetch terminal with ASCII portrait and system specs"
+    width="100%"
+  />
 </div>
 
-<!-- 5. About Me -->
+<details>
+  <summary>View standalone high-resolution ASCII portrait &amp; regeneration guide</summary>
+  <br />
+  <div align="center">
+    <img
+      src="./assets/ascii-portrait.svg"
+      alt="High-resolution Emerald Nexus ASCII portrait generated from local photograph"
+      width="560"
+    />
+  </div>
+  <p align="center">
+    Regenerate anytime from a local photo using:
+    <code>python scripts/generate_ascii_portrait.py --input assets/portrait.jpg --cols 116 --terminal-out assets/terminal.svg</code>
+  </p>
+</details>
+
+<br />
+
+<!-- 6. About Me & Animated Glitch Developer Illustration -->
 ## `>_` About Me
 
-<img align="right" src="./assets/developer.svg" alt="Minimal Emerald Nexus developer illustration with terminal, code, and database geometry" width="300" />
+<img align="right" src="./assets/developer-glitch.svg" alt="Animated futuristic hooded developer illustration with emerald and cyan glitch effects" width="320" />
 
 I am a second-year **B.Tech Computer Science and Engineering** student at **KIIT University** (Class of 2029) from India, focused on turning ideas into practical, reliable software.
 
-- **Core Focus:** Full-stack web development, relational & document databases, and algorithmic problem solving.
+- **Core Focus:** Full-stack web development, relational &amp; document databases, and algorithmic problem solving.
 - **Approach:** Writing clean, maintainable code, learning by building real prototypes, and iterating on system fundamentals.
 - **Open To:** Meaningful software projects, open-source learning, hackathons, and developer collaborations.
 
@@ -87,11 +110,33 @@ const developer = {
 
 <br />
 
+<!-- 7. Developer Status Panel & Digital Stream -->
 <div align="center">
-  <img src="./assets/divider.svg" alt="Emerald Nexus section divider" width="100%" />
+  <img
+    src="./assets/status.svg"
+    alt="Decorative terminal status panel: System Online, Mode Development, Focus Full Stack Development, Status Learning and Building"
+    width="100%"
+  />
 </div>
 
-<!-- 6. Technology Stack -->
+<br />
+
+<div align="center">
+  <img
+    src="./assets/matrix-rain.svg"
+    alt="Emerald Nexus Matrix digital rain decorative code stream"
+    width="100%"
+  />
+</div>
+
+<br />
+
+<!-- 8. Animated Circuit Divider -->
+<div align="center">
+  <img src="./assets/divider.svg" alt="Animated Emerald Nexus circuit-board divider" width="100%" />
+</div>
+
+<!-- 9. Technology Stack -->
 ## `</>` Technology Stack
 
 <div align="center">
@@ -149,7 +194,7 @@ const developer = {
   <img src="./assets/divider.svg" alt="Emerald Nexus section divider" width="100%" />
 </div>
 
-<!-- 7. Featured Projects -->
+<!-- 10. Featured Projects -->
 ## `[#]` Featured Projects
 
 <table>
@@ -185,11 +230,12 @@ const developer = {
 
 <br />
 
+<!-- 11. Animated Circuit Divider -->
 <div align="center">
-  <img src="./assets/divider.svg" alt="Emerald Nexus section divider" width="100%" />
+  <img src="./assets/divider.svg" alt="Animated Emerald Nexus circuit-board divider" width="100%" />
 </div>
 
-<!-- 8. GitHub Statistics -->
+<!-- 12. GitHub Statistics -->
 ## `[~]` GitHub Statistics
 
 <div align="center">
@@ -235,7 +281,7 @@ const developer = {
   <img src="./assets/divider.svg" alt="Emerald Nexus section divider" width="100%" />
 </div>
 
-<!-- 9. GitHub Trophies -->
+<!-- 13. GitHub Trophies -->
 ## `[*]` GitHub Trophies
 
 <div align="center">
@@ -253,7 +299,7 @@ const developer = {
   <img src="./assets/divider.svg" alt="Emerald Nexus section divider" width="100%" />
 </div>
 
-<!-- 10. Contribution Snake -->
+<!-- 14. Contribution Snake -->
 ## `>>>` Contribution Snake
 
 <div align="center">
@@ -277,10 +323,48 @@ const developer = {
 <br />
 
 <div align="center">
-  <img src="./assets/divider.svg" alt="Emerald Nexus section divider" width="100%" />
+  <img src="./assets/divider.svg" alt="Animated Emerald Nexus circuit-board divider" width="100%" />
 </div>
 
-<!-- 11. Contribution Activity Graph -->
+<!-- 15. Pac-Man Contribution Graph -->
+## `[::]` Pac-Man Contribution Graph
+
+<div align="center">
+  <a href="https://github.com/piyushsamanta10-cmd/piyushsamanta10-cmd/actions/workflows/pacman.yml">
+    <img
+      src="https://img.shields.io/badge/Pac--Man%20Contribution%20Graph-Pending%20First%20Workflow%20Run-0D1117?style=for-the-badge&logo=githubactions&logoColor=34D399&labelColor=065F46"
+      alt="Run Generate Pac-Man Contribution Graph workflow to enable animated SVG"
+    />
+  </a>
+</div>
+
+<!-- Enable after running .github/workflows/pacman.yml once to populate the pacman-output branch:
+<div align="center">
+  <picture>
+    <source
+      media="(prefers-color-scheme: dark)"
+      srcset="https://raw.githubusercontent.com/piyushsamanta10-cmd/piyushsamanta10-cmd/pacman-output/pacman-contribution-graph-dark.svg"
+    />
+    <source
+      media="(prefers-color-scheme: light)"
+      srcset="https://raw.githubusercontent.com/piyushsamanta10-cmd/piyushsamanta10-cmd/pacman-output/pacman-contribution-graph.svg"
+    />
+    <img
+      alt="Animated Pac-Man GitHub contribution graph for piyushsamanta10-cmd"
+      src="https://raw.githubusercontent.com/piyushsamanta10-cmd/piyushsamanta10-cmd/pacman-output/pacman-contribution-graph-dark.svg"
+      width="100%"
+    />
+  </picture>
+</div>
+-->
+
+<br />
+
+<div align="center">
+  <img src="./assets/divider.svg" alt="Animated Emerald Nexus circuit-board divider" width="100%" />
+</div>
+
+<!-- 16. Contribution Activity Graph -->
 ## `[+]` Contribution Activity Graph
 
 <div align="center">
@@ -297,7 +381,7 @@ const developer = {
   <img src="./assets/divider.svg" alt="Emerald Nexus section divider" width="100%" />
 </div>
 
-<!-- 12. Connect With Me -->
+<!-- 17. Connect With Me -->
 ## `@` Connect With Me
 
 <div align="center">
@@ -320,7 +404,7 @@ const developer = {
 
 <br />
 
-<!-- 13. Animated Footer -->
+<!-- 18. Animated Footer -->
 <div align="center">
   <img
     src="./assets/footer.svg"

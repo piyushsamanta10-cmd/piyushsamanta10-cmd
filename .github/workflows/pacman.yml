@@ -1,0 +1,47 @@
+name: Generate Pac-Man Contribution Graph
+
+on:
+  schedule:
+    # Automatically refresh once every 24 hours at 00:00 UTC
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pacman-contribution-graph
+  cancel-in-progress: true
+
+jobs:
+  generate:
+    name: Generate & Publish Pac-Man Contribution Graph
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Generate Pac-Man contribution graph SVGs
+        uses: abozanona/pacman-contribution-graph@v5.0.0
+        with:
+          github_user_name: piyushsamanta10-cmd
+          github_token: ${{ github.token }}
+          games: pacman
+          player_style: opportunistic
+          hide_month_labels: "false"
+
+      - name: Publish Pac-Man SVGs to pacman-output branch
+        uses: crazy-max/ghaction-github-pages@v5
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          target_branch: pacman-output
+          build_dir: dist
+          keep_history: false
+          jekyll: false
+          commit_message: "chore: update pacman contribution graph SVGs"
