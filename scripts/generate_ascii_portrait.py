@@ -1,37 +1,125 @@
 #!/usr/bin/env python3
-"""Generate a self-contained, multi-shade Emerald Nexus ASCII portrait SVG.
+"""Computer-vision portrait segmentation & Emerald Nexus ASCII SVG generator.
 
-Usage:
-    python scripts/generate_ascii_portrait.py
-    python scripts/generate_ascii_portrait.py --input assets/portrait.jpg --cols 120
+Supports generating four calibrated preview candidates (A, B, C, D) for inspection
+as well as updating production ASCII portrait and Neofetch terminal SVGs.
 """
 
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Iterable
 from xml.sax.saxutils import escape
 
-from PIL import Image, ImageEnhance, ImageFilter, ImageOps
+import cv2
+import numpy as np
+from PIL import Image, ImageOps
 
-# Ordered from darkest to brightest (positive luminance on #0D1117 background)
-ASCII_RAMP = " .,:;-=+*#%@W"
-
-# 6-tier Emerald Nexus shade palette (dark -> bright highlight)
-EMERALD_PALETTE = (
-    "#064E3B",
-    "#065F46",
-    "#059669",
-    "#10B981",
-    "#34D399",
-    "#A7F3D0",
+# 12-tier Emerald Nexus tonal palette (Section 7)
+EMERALD_PALETTE_12 = (
+    "#0D1117",  # 0: background / deepest shadow
+    "#022C22",  # 1: deepest shadow detail (eyes/hair base)
+    "#064E3B",  # 2: dark shadow
+    "#065F46",  # 3: shadow midtone
+    "#047857",  # 4: low midtone
+    "#059669",  # 5: midtone
+    "#10B981",  # 6: primary emerald midtone
+    "#34D399",  # 7: bright skin midtone
+    "#6EE7B7",  # 8: upper skin highlight
+    "#A7F3D0",  # 9: bright facial highlight
+    "#D1FAE5",  # 10: specular highlight
+    "#ECFDF5",  # 11: peak highlight
 )
+
+# Empirically calibrated Consolas glyph ramps (lowest -> highest ink density)
+RAMP_CLASSIC = " .,-:;+=*#%NW@"
+RAMP_BALANCED_20 = " .,-:;+=*coaeuO0#%NW@"
+RAMP_EXTENDED_28 = " .,-:;~!*+?rcvt1nuaeokO#%NW0Q@"
+
+# Empirically measured Consolas advance-width / line-height ratio (adv=0.542, lh=0.98)
+DEFAULT_CHAR_ASPECT = 0.553
 
 MONO_FONT_STACK = (
-    "'JetBrains Mono', 'Fira Code', 'SFMono-Regular', "
-    "Consolas, 'Liberation Mono', Menlo, monospace"
+    "Consolas, 'JetBrains Mono', 'Fira Code', 'SFMono-Regular', "
+    "'Liberation Mono', Menlo, monospace"
 )
+
+
+@dataclass(frozen=True)
+class CandidatePreset:
+    key: str
+    title: str
+    cols: int
+    ramp: str
+    clahe_clip: float
+    gamma: float
+    sharp_amount: float
+    edge_weight: float
+    shirt_cap: float
+    face_lift: float
+    bottom_mult: float
+    shadow_floor: float
+
+
+CANDIDATE_PRESETS: dict[str, CandidatePreset] = {
+    "A": CandidatePreset(
+        key="A",
+        title="Candidate A — Natural Emerald ASCII (100 cols)",
+        cols=100,
+        ramp=RAMP_CLASSIC,
+        clahe_clip=1.5,
+        gamma=0.84,
+        sharp_amount=0.85,
+        edge_weight=0.05,
+        shirt_cap=0.62,
+        face_lift=1.08,
+        bottom_mult=1.54,
+        shadow_floor=0.09,
+    ),
+    "B": CandidatePreset(
+        key="B",
+        title="Candidate B — High Definition Emerald ASCII (180 cols)",
+        cols=180,
+        ramp=RAMP_EXTENDED_28,
+        clahe_clip=2.2,
+        gamma=0.80,
+        sharp_amount=1.25,
+        edge_weight=0.10,
+        shirt_cap=0.58,
+        face_lift=1.12,
+        bottom_mult=1.54,
+        shadow_floor=0.08,
+    ),
+    "C": CandidatePreset(
+        key="C",
+        title="Candidate C — Portrait-Focused Emerald ASCII (220 cols)",
+        cols=220,
+        ramp=RAMP_BALANCED_20,
+        clahe_clip=2.1,
+        gamma=0.72,
+        sharp_amount=1.05,
+        edge_weight=0.06,
+        shirt_cap=0.50,
+        face_lift=1.22,
+        bottom_mult=1.38,
+        shadow_floor=0.14,
+    ),
+    "D": CandidatePreset(
+        key="D",
+        title="Candidate D — Premium Neofetch ASCII (150 cols)",
+        cols=150,
+        ramp=RAMP_BALANCED_20,
+        clahe_clip=1.8,
+        gamma=0.74,
+        sharp_amount=1.0,
+        edge_weight=0.06,
+        shirt_cap=0.52,
+        face_lift=1.20,
+        bottom_mult=1.46,
+        shadow_floor=0.13,
+    ),
+}
 
 
 def resolve_input_path(requested: str | None) -> Path:
@@ -49,7 +137,6 @@ def resolve_input_path(requested: str | None) -> Path:
     if default_portrait.exists():
         return default_portrait
 
-    # Fallback to user-provided local camera portrait if portrait.jpg is absent
     assets_dir = repo_root / "assets"
     for pattern in ("IMG_*.jpg", "IMG_*.jpeg", "*.jpg", "*.jpeg", "*.png"):
         matches = sorted(assets_dir.glob(pattern))
@@ -62,174 +149,394 @@ def resolve_input_path(requested: str | None) -> Path:
     )
 
 
-def _get_pixels(image: Image.Image) -> list[int]:
-    """Return flattened grayscale pixel list compatible with Pillow 12–14+."""
-    if hasattr(image, "get_flattened_data"):
-        return list(image.get_flattened_data())
-    return list(image.getdata())
+def detect_face_box(rgb: np.ndarray) -> tuple[int, int, int, int]:
+    """Locate primary face bounding box via YCrCb+RGB skin chrominance clustering."""
+    h, w = rgb.shape[:2]
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    top_rgb = rgb[: int(h * 0.55), :].astype(np.int16)
+    ycrcb = cv2.cvtColor(bgr[: int(h * 0.55), :], cv2.COLOR_BGR2YCrCb)
+
+    skin = (
+        (ycrcb[:, :, 1] >= 140)
+        & (ycrcb[:, :, 1] <= 175)
+        & (ycrcb[:, :, 2] >= 78)
+        & (ycrcb[:, :, 2] <= 124)
+        & (top_rgb[:, :, 0] - top_rgb[:, :, 1] >= 12)
+        & (top_rgb[:, :, 0] - top_rgb[:, :, 2] >= 25)
+    ).astype(np.uint8) * 255
+
+    skin = cv2.morphologyEx(skin, cv2.MORPH_OPEN, np.ones((21, 21), np.uint8))
+    skin = cv2.morphologyEx(skin, cv2.MORPH_CLOSE, np.ones((31, 31), np.uint8))
+
+    num_l, _, stats, _ = cv2.connectedComponentsWithStats(skin)
+    if num_l <= 1:
+        return (int(w * 0.35), int(h * 0.12), int(w * 0.32), int(h * 0.32))
+
+    best_id = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    fx, fy, fw, fh, _ = stats[best_id]
+    fh_face = min(int(fh), int(fw * 1.18))
+    return (int(fx), int(fy), int(fw), int(fh_face))
 
 
-def build_ascii_rows(
+def crop_and_segment(
     image_path: Path,
-    cols: int = 120,
-    aspect: float = 0.47,
-    crop_box: tuple[float, float, float, float] = (0.24, 0.04, 0.85, 0.56),
-    contrast: float = 1.4,
-    sharpness: float = 1.8,
-    gamma: float = 0.82,
-) -> list[list[tuple[str, str]]]:
-    """Load, EXIF-orient, crop, enhance, and map an image to colored ASCII runs."""
-    with Image.open(image_path) as raw_img:
-        img = ImageOps.exif_transpose(raw_img).convert("RGB")
+    bottom_mult: float = 1.48,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, tuple[int, int, int, int]]:
+    """EXIF-orient, face-crop, and GrabCut-segment portrait onto #0D1117.
 
-    width, height = img.size
-    left_f, top_f, right_f, bottom_f = crop_box
-    cropped = img.crop(
-        (
-            int(width * left_f),
-            int(height * top_f),
-            int(width * right_f),
-            int(height * bottom_f),
-        )
+    Returns (crop_bgr, segmented_bgr, alpha_mask_float, face_box_in_crop).
+    """
+    with Image.open(image_path) as raw_img:
+        rgb = np.array(ImageOps.exif_transpose(raw_img).convert("RGB"))
+
+    h, w = rgb.shape[:2]
+    bgr = cv2.cvtColor(rgb, cv2.COLOR_RGB2BGR)
+    fx, fy, fw, fh = detect_face_box(rgb)
+
+    cx = fx + fw * 0.45
+    x1 = max(0, int(cx - fw * 1.32))
+    x2 = min(w, int(cx + fw * 0.96))
+    y1 = max(0, int(fy - fh * 0.36))
+    y2 = min(h, int(fy + fh * bottom_mult))
+
+    crop_bgr = bgr[y1:y2, x1:x2]
+    ch, cw = crop_bgr.shape[:2]
+    rfx, rfy = fx - x1, fy - y1
+
+    # GrabCut at normalized 800px height
+    scale = 800.0 / ch
+    sw, sh = max(64, int(round(cw * scale))), 800
+    small = cv2.resize(crop_bgr, (sw, sh), interpolation=cv2.INTER_AREA)
+    sfx, sfy, sfw, sfh = rfx * scale, rfy * scale, fw * scale, fh * scale
+
+    mask = np.full((sh, sw), cv2.GC_PR_BGD, dtype=np.uint8)
+    mask[:, : max(1, int(sw * 0.02))] = cv2.GC_BGD
+    mask[:, min(sw - 1, int(sw * 0.97)) :] = cv2.GC_BGD
+    mask[: max(1, int(sfy - sfh * 0.36)), :] = cv2.GC_BGD
+
+    head_cx, head_cy = int(sfx + sfw * 0.46), int(sfy + sfh * 0.34)
+    cv2.ellipse(
+        mask,
+        (head_cx, head_cy),
+        (int(sfw * 0.72), int(sfh * 0.88)),
+        0,
+        0,
+        360,
+        int(cv2.GC_PR_FGD),
+        -1,
+    )
+    pts_pr = np.array(
+        [
+            [int(sw * 0.03), sh],
+            [int(sw * 0.08), int(sfy + sfh * 1.12)],
+            [int(sfx + sfw * 0.04), int(sfy + sfh * 0.88)],
+            [int(sfx + sfw * 0.88), int(sfy + sfh * 0.94)],
+            [int(sw * 0.96), int(sfy + sfh * 1.25)],
+            [int(sw * 0.97), sh],
+        ],
+        dtype=np.int32,
+    )
+    cv2.fillPoly(mask, [pts_pr], int(cv2.GC_PR_FGD))
+
+    cv2.ellipse(
+        mask,
+        (int(sfx + sfw * 0.50), int(sfy + sfh * 0.44)),
+        (int(sfw * 0.35), int(sfh * 0.45)),
+        0,
+        0,
+        360,
+        int(cv2.GC_FGD),
+        -1,
+    )
+    pts_fg = np.array(
+        [
+            [int(sw * 0.18), sh],
+            [int(sw * 0.24), int(sfy + sfh * 1.32)],
+            [int(sfx + sfw * 0.18), int(sfy + sfh * 0.94)],
+            [int(sfx + sfw * 0.74), int(sfy + sfh * 0.98)],
+            [int(sw * 0.82), int(sfy + sfh * 1.38)],
+            [int(sw * 0.84), sh],
+        ],
+        dtype=np.int32,
+    )
+    cv2.fillPoly(mask, [pts_fg], int(cv2.GC_FGD))
+
+    # Color cues: cream wall & outdoor green foliage outside face/hair zone
+    hsv = cv2.cvtColor(small, cv2.COLOR_BGR2HSV)
+    wall_cue = (
+        (hsv[:, :, 0] >= 15)
+        & (hsv[:, :, 0] <= 38)
+        & (hsv[:, :, 1] >= 35)
+        & (hsv[:, :, 2] >= 135)
+    )
+    face_protect = np.zeros((sh, sw), dtype=np.uint8)
+    cv2.ellipse(
+        face_protect,
+        (head_cx, head_cy),
+        (int(sfw * 0.65), int(sfh * 0.84)),
+        0,
+        0,
+        360,
+        1,
+        -1,
+    )
+    mask[wall_cue & (face_protect == 0)] = cv2.GC_BGD
+
+    b_ch = small[:, :, 0].astype(np.int16)
+    g_ch = small[:, :, 1].astype(np.int16)
+    r_ch = small[:, :, 2].astype(np.int16)
+    foliage_cue = (g_ch > r_ch + 3) & (g_ch > b_ch + 6)
+    mask[foliage_cue & (face_protect == 0)] = cv2.GC_BGD
+
+    bgd_model = np.zeros((1, 65), np.float64)
+    fgd_model = np.zeros((1, 65), np.float64)
+    cv2.grabCut(small, mask, None, bgd_model, fgd_model, 7, cv2.GC_INIT_WITH_MASK)
+
+    fg = np.where((mask == cv2.GC_FGD) | (mask == cv2.GC_PR_FGD), 255, 0).astype(np.uint8)
+    num_l, labels, stats_fg, _ = cv2.connectedComponentsWithStats(fg)
+    if num_l > 1:
+        largest = 1 + int(np.argmax(stats_fg[1:, cv2.CC_STAT_AREA]))
+        fg = np.where(labels == largest, 255, 0).astype(np.uint8)
+
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    fg = cv2.morphologyEx(fg, cv2.MORPH_CLOSE, kernel)
+    fg_full = cv2.resize(fg, (cw, ch), interpolation=cv2.INTER_LINEAR)
+    fg_blur = cv2.GaussianBlur(fg_full, (9, 9), 2.4)
+    alpha = (fg_blur.astype(np.float32) / 255.0).clip(0.0, 1.0)
+
+    bg_col = np.array([0x17, 0x11, 0x0D], dtype=np.float32)
+    comp = (
+        crop_bgr.astype(np.float32) * alpha[..., None]
+        + bg_col * (1.0 - alpha[..., None])
+    ).astype(np.uint8)
+
+    return crop_bgr, comp, alpha, (rfx, rfy, fw, fh)
+
+
+def enhance_portrait_luminance(
+    seg_bgr: np.ndarray,
+    alpha: np.ndarray,
+    face_box: tuple[int, int, int, int],
+    preset: CandidatePreset,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Apply face-selective tonal enhancement & white-shirt highlight compression."""
+    rfx, rfy, fw, fh = face_box
+    ch, cw = seg_bgr.shape[:2]
+
+    # Luminance from LAB L-channel for perceptually accurate brightness
+    lab = cv2.cvtColor(seg_bgr, cv2.COLOR_BGR2LAB)
+    l_raw = lab[:, :, 0]
+
+    # Edge-preserving smoothing on face skin while retaining crisp eyes/brows/lips
+    l_smooth = cv2.bilateralFilter(l_raw, d=7, sigmaColor=24, sigmaSpace=24)
+
+    # Controlled CLAHE for facial feature separation
+    clahe = cv2.createCLAHE(clipLimit=preset.clahe_clip, tileGridSize=(8, 8))
+    l_clahe = clahe.apply(l_smooth)
+
+    # Blend raw smoothed luminance + CLAHE (avoids harsh artifacts)
+    l_mix = cv2.addWeighted(l_smooth, 0.48, l_clahe, 0.52, 0)
+
+    # Moderate unsharp masking for facial features
+    blur = cv2.GaussianBlur(l_mix, (0, 0), sigmaX=3.0)
+    l_sharp = cv2.addWeighted(
+        l_mix, 1.0 + preset.sharp_amount * 0.45, blur, -preset.sharp_amount * 0.45, 0
     )
 
-    gray = ImageOps.grayscale(cropped)
-    # Blend gentle histogram equalization with local contrast so facial midtones read smoothly
-    eq = ImageOps.equalize(gray)
-    gray = Image.blend(ImageOps.autocontrast(gray, cutoff=1.5), eq, 0.35)
-    gray = gray.filter(ImageFilter.UnsharpMask(radius=8, percent=80, threshold=3))
-    gray = gray.filter(ImageFilter.UnsharpMask(radius=1.5, percent=110, threshold=2))
-    gray = ImageEnhance.Contrast(gray).enhance(contrast)
-    gray = ImageEnhance.Sharpness(gray).enhance(sharpness)
+    norm = l_sharp.astype(np.float32) / 255.0
 
-    c_w, c_h = gray.size
-    rows_count = max(24, int(round((c_h / c_w) * cols * aspect)))
-    resized = gray.resize((cols, rows_count), Image.Resampling.LANCZOS)
-    edges = resized.filter(ImageFilter.FIND_EDGES)
+    # Smooth elliptical weight mask for face & hair region (1.0 inside head, 0.0 on shirt/blazer)
+    head_mask = np.zeros((ch, cw), dtype=np.float32)
+    cv2.ellipse(
+        head_mask,
+        (int(rfx + fw * 0.48), int(rfy + fh * 0.44)),
+        (int(fw * 0.60), int(fh * 0.72)),
+        0,
+        0,
+        360,
+        1.0,
+        -1,
+    )
+    head_mask = cv2.GaussianBlur(head_mask, (0, 0), sigmaX=fw * 0.14)
 
-    pixels = _get_pixels(resized)
-    edge_pixels = _get_pixels(edges)
-    ramp_len = len(ASCII_RAMP)
-    pal_len = len(EMERALD_PALETTE)
+    # Face-specific lift & gamma + shadow floor (prevents crushed dark eyes/cheeks)
+    face_tone = np.power(np.clip(norm * preset.face_lift, 0.0, 1.0), preset.gamma)
+    face_tone = preset.shadow_floor + face_tone * (1.0 - preset.shadow_floor)
+
+    # Clothing tone: soft-knee highlight compression so white shirt never dominates face
+    cloth_norm = np.power(np.clip(norm, 0.0, 1.0), 0.90)
+    cap = preset.shirt_cap
+    cloth_tone = np.where(
+        cloth_norm <= cap,
+        cloth_norm * 0.92,
+        cap * 0.92 + (cloth_norm - cap) * 0.25,
+    )
+    cloth_tone = np.clip(cloth_tone, 0.08, 0.76)
+
+    blended = head_mask * face_tone + (1.0 - head_mask) * cloth_tone
+
+    # Gentle local contrast boost on facial landmarks (eyes, brows, nose, lips)
+    grad_x = cv2.Sobel(norm, cv2.CV_32F, 1, 0, ksize=3)
+    grad_y = cv2.Sobel(norm, cv2.CV_32F, 0, 1, ksize=3)
+    edge_mag = np.sqrt(grad_x * grad_x + grad_y * grad_y)
+    edge_mag = np.clip(edge_mag / (edge_mag.max() + 1e-6), 0.0, 1.0)
+
+    # Darken fine dark feature creases slightly & brighten bright edges slightly
+    dark_creases = np.where(norm < 0.36, edge_mag * preset.edge_weight * head_mask, 0.0)
+    light_edges = np.where(norm >= 0.36, edge_mag * (preset.edge_weight * 0.5), 0.0)
+    final_tone = np.clip(blended + light_edges - dark_creases, 0.0, 1.0)
+
+    # Zero out background strictly where alpha == 0
+    final_tone = np.where(alpha > 0.12, final_tone, 0.0)
+    return final_tone, alpha
+
+
+def sample_ascii_grid(
+    tone_map: np.ndarray,
+    alpha_map: np.ndarray,
+    preset: CandidatePreset,
+    aspect: float = DEFAULT_CHAR_ASPECT,
+) -> list[list[tuple[str, str]]]:
+    """Antialiased area-resampling of enhanced luminance & alpha into colored ASCII runs."""
+    ch, cw = tone_map.shape
+    cols = preset.cols
+    rows = max(24, int(round((ch / cw) * cols * aspect)))
+
+    tone_s = cv2.resize(tone_map, (cols, rows), interpolation=cv2.INTER_AREA)
+    alpha_s = cv2.resize(alpha_map, (cols, rows), interpolation=cv2.INTER_AREA)
+
+    ramp = preset.ramp
+    ramp_len = len(ramp)
+    pal = EMERALD_PALETTE_12
+    pal_len = len(pal)
 
     grid: list[list[tuple[str, str]]] = []
-    for r in range(rows_count):
-        row_offset = r * cols
-        # Group adjacent characters with identical hex color into <tspan> runs
+    for r in range(rows):
         runs: list[tuple[str, str]] = []
-        current_color: str | None = None
-        current_chars: list[str] = []
+        cur_col: str | None = None
+        cur_chars: list[str] = []
 
         for c in range(cols):
-            val = pixels[row_offset + c]
-            edge_val = edge_pixels[row_offset + c]
-
-            # Center-weighted elliptical portrait focus suppresses noisy outer background
-            dx = (c / max(1, cols - 1)) * 2.0 - 1.0
-            dy = (r / max(1, rows_count - 1)) * 2.0 - 1.0
-            dist = (dx * dx * 0.95) + ((dy - 0.05) * (dy - 0.05) * 0.65)
-
-            norm = (val / 255.0) ** gamma
-            # Subtle edge definition without breaking facial skin gradients
-            norm = min(1.0, norm + (edge_val / 255.0) * 0.08)
-
-            # Attenuate outer background so head & shoulders remain the clear focal point
-            if dist > 0.52:
-                atten = max(0.18, 1.0 - (dist - 0.52) * 1.15)
-                norm *= atten
-
-            norm = max(0.0, min(1.0, norm))
-            char_idx = min(ramp_len - 1, int(norm * (ramp_len - 1) + 0.35))
-            color_idx = min(pal_len - 1, int(norm * (pal_len - 1) + 0.35))
-
-            ch = ASCII_RAMP[char_idx]
-            color = EMERALD_PALETTE[color_idx]
-
-            if color == current_color:
-                current_chars.append(ch)
+            if alpha_s[r, c] < 0.25:
+                ch_out = " "
+                col_out = pal[0]
             else:
-                if current_color is not None:
-                    runs.append((current_color, "".join(current_chars)))
-                current_color = color
-                current_chars = [ch]
+                v = float(np.clip(tone_s[r, c], 0.0, 1.0))
+                # Ensure foreground hair/blazer still gets a visible low-emerald glyph
+                c_idx = 1 + int(round(v * (ramp_len - 2)))
+                c_idx = max(1, min(ramp_len - 1, c_idx))
+                p_idx = 1 + int(round(v * (pal_len - 2)))
+                p_idx = max(1, min(pal_len - 1, p_idx))
+                ch_out = ramp[c_idx]
+                col_out = pal[p_idx]
 
-        if current_color is not None:
-            runs.append((current_color, "".join(current_chars)))
+            if col_out == cur_col:
+                cur_chars.append(ch_out)
+            else:
+                if cur_col is not None:
+                    runs.append((cur_col, "".join(cur_chars)))
+                cur_col = col_out
+                cur_chars = [ch_out]
+
+        if cur_col is not None:
+            runs.append((cur_col, "".join(cur_chars)))
         grid.append(runs)
 
     return grid
 
 
-def render_svg(
+def render_portrait_svg(
     grid: list[list[tuple[str, str]]],
     cols: int,
-    font_size: float = 8.2,
-    line_height: float = 9.4,
-    padding_x: float = 20.0,
-    padding_y: float = 22.0,
+    label: str,
+    target_display_width: float = 540.0,
     include_scanline: bool = True,
 ) -> str:
-    """Render colored ASCII runs into a self-contained XML-valid SVG document."""
-    char_advance = font_size * 0.602
-    art_width = cols * char_advance
-    art_height = len(grid) * line_height
-    svg_width = round(art_width + padding_x * 2, 1)
-    svg_height = round(art_height + padding_y * 2 + 18, 1)
+    """Render calibrated ASCII grid into a self-contained SVG sized for clean GitHub display."""
+    pad_x = 16.0
+    pad_y = 16.0
+    inner_w = target_display_width - pad_x * 2
+    char_advance = inner_w / cols
+    font_size = round(char_advance / 0.542, 3)
+    line_height = round(font_size * 0.98, 3)
+    art_h = len(grid) * line_height
+    svg_w = round(target_display_width, 1)
+    svg_h = round(art_h + pad_y * 2 + 18.0, 1)
 
     lines: list[str] = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_width} {svg_height}" '
-        f'width="{svg_width}" height="{svg_height}" role="img" '
-        f'aria-label="Emerald Nexus ASCII portrait of Piyush Samanta">',
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {svg_w} {svg_h}" '
+        f'width="{svg_w}" height="{svg_h}" role="img" '
+        f'aria-label="{escape(label)}">',
         "  <defs>",
-        '    <linearGradient id="portraitBorder" x1="0%" y1="0%" x2="100%" y2="100%">',
+        '    <linearGradient id="pBorder" x1="0%" y1="0%" x2="100%" y2="100%">',
         '      <stop offset="0%" stop-color="#30363D"/>',
         '      <stop offset="50%" stop-color="#10B981" stop-opacity="0.65"/>',
         '      <stop offset="100%" stop-color="#34D399" stop-opacity="0.5"/>',
         "    </linearGradient>",
-        '    <linearGradient id="scanGrad" x1="0%" y1="0%" x2="0%" y2="100%">',
+        '    <linearGradient id="thinScan" x1="0%" y1="0%" x2="0%" y2="100%">',
         '      <stop offset="0%" stop-color="#34D399" stop-opacity="0"/>',
-        '      <stop offset="50%" stop-color="#34D399" stop-opacity="0.18"/>',
+        '      <stop offset="50%" stop-color="#34D399" stop-opacity="0.08"/>',
         '      <stop offset="100%" stop-color="#34D399" stop-opacity="0"/>',
         "    </linearGradient>",
-        '    <clipPath id="portraitClip">',
-        f'      <rect x="2" y="2" width="{svg_width - 4}" height="{svg_height - 4}" rx="12" ry="12"/>',
+        '    <clipPath id="pClip">',
+        f'      <rect x="2" y="2" width="{svg_w - 4}" height="{svg_h - 4}" rx="12" ry="12"/>',
         "    </clipPath>",
         "  </defs>",
-        '  <g clip-path="url(#portraitClip)">',
-        f'    <rect x="2" y="2" width="{svg_width - 4}" height="{svg_height - 4}" fill="#0D1117"/>',
-        f'    <g font-family="{MONO_FONT_STACK}" font-size="{font_size}" xml:space="preserve">',
+        '  <g clip-path="url(#pClip)">',
+        f'    <rect x="2" y="2" width="{svg_w - 4}" height="{svg_h - 4}" fill="#0D1117"/>',
+        f'    <g font-family="{MONO_FONT_STACK}" font-size="{font_size}" style="white-space:pre" xml:space="preserve">',
     ]
 
-    for row_idx, runs in enumerate(grid):
-        y = round(padding_y + (row_idx + 0.85) * line_height, 2)
+    for r_idx, runs in enumerate(grid):
+        y = round(pad_y + (r_idx + 0.85) * line_height, 2)
+        # Compute column offset of first visible foreground character so browsers never collapse leading spaces
+        col_cursor = 0
+        visible_runs: list[tuple[str, str]] = []
+        started = False
+        for col_hex, txt in runs:
+            if not started:
+                stripped = txt.lstrip(" ")
+                leading = len(txt) - len(stripped)
+                col_cursor += leading
+                if not stripped:
+                    continue
+                started = True
+                visible_runs.append((col_hex, stripped))
+            else:
+                visible_runs.append((col_hex, txt))
+
+        if not visible_runs:
+            continue
+
+        row_x = round(pad_x + col_cursor * char_advance, 2)
+        # Preserve any internal spaces using non-breaking space so layout never shifts
         tspans = "".join(
-            f'<tspan fill="{color}">{escape(text)}</tspan>'
-            for color, text in runs
-            if text
+            f'<tspan fill="{col}">{escape(txt).replace(" ", "&#160;")}</tspan>'
+            for col, txt in visible_runs
+            if txt
         )
-        lines.append(f'      <text x="{padding_x}" y="{y}">{tspans}</text>')
+        lines.append(f'      <text x="{row_x}" y="{y}">{tspans}</text>')
 
     lines.append("    </g>")
 
     if include_scanline:
-        scan_h = 26
+        scan_h = 8.0
         lines.extend(
             [
-                f'    <rect x="2" y="-{scan_h}" width="{svg_width - 4}" height="{scan_h}" fill="url(#scanGrad)">',
-                f'      <animate attributeName="y" from="-{scan_h}" to="{svg_height}" dur="6.5s" repeatCount="indefinite"/>',
+                f'    <rect x="2" y="-{scan_h}" width="{svg_w - 4}" height="{scan_h}" fill="url(#thinScan)">',
+                f'      <animate attributeName="y" from="-{scan_h}" to="{svg_h}" dur="7.5s" repeatCount="indefinite"/>',
                 "    </rect>",
             ]
         )
 
-    footer_y = round(svg_height - 10, 2)
     lines.extend(
         [
-            f'    <text x="{round(svg_width / 2, 1)}" y="{footer_y}" text-anchor="middle" '
-            f'fill="#8B949E" font-family="{MONO_FONT_STACK}" font-size="9.5">'
-            f"PIYUSH SAMANTA // ASCII MATRIX RENDER ({cols}x{len(grid)})</text>",
+            f'    <text x="{round(svg_w / 2, 1)}" y="{round(svg_h - 8, 2)}" text-anchor="middle" '
+            f'fill="#8B949E" font-family="{MONO_FONT_STACK}" font-size="9">'
+            f"{escape(label)} ({cols}x{len(grid)})</text>",
             "  </g>",
-            f'  <rect x="2" y="2" width="{svg_width - 4}" height="{svg_height - 4}" rx="12" ry="12" '
-            f'fill="none" stroke="url(#portraitBorder)" stroke-width="1.3"/>',
+            f'  <rect x="2" y="2" width="{svg_w - 4}" height="{svg_h - 4}" rx="12" ry="12" '
+            f'fill="none" stroke="url(#pBorder)" stroke-width="1.3"/>',
             "</svg>",
         ]
     )
@@ -240,27 +547,23 @@ def render_terminal_svg(
     grid: list[list[tuple[str, str]]],
     cols: int,
 ) -> str:
-    """Render the full 2-column Neofetch terminal SVG embedding the real ASCII portrait."""
-    width = 1100
-    height = 540
-    font_size = 6.9
-    line_height = 8.1
-    char_adv = font_size * 0.602
-    art_w = cols * char_adv
-    panel_x = 24
-    panel_y = 84
-    panel_w = 468
-    panel_h = 412
-    art_x = round(panel_x + (panel_w - art_w) / 2, 1)
-    art_start_y = 98.0
+    """Render two-column Neofetch terminal SVG embedding the calibrated ASCII portrait."""
+    width = 1160
+    height = 612
 
-    # Faint decorative digital rain columns behind outer edges of portrait panel
-    rain_cols = [
-        (36, 9, "10110010", "7.5s", "0s"),
-        (58, 8.5, "0x50{}[]", "9.2s", "-3s"),
-        (442, 8.5, "01001101", "8.4s", "-1.5s"),
-        (466, 9, "$>_10101", "7.8s", "-4s"),
-    ]
+    panel_x = 22
+    panel_y = 82
+    panel_w = 514
+    panel_h = 490
+
+    pad_x = 12.0
+    pad_y = 5.0
+    inner_w = panel_w - pad_x * 2
+    char_advance = inner_w / cols
+    font_size = round(char_advance / 0.542, 3)
+    line_height = round(font_size * 0.98, 3)
+    art_h = len(grid) * line_height
+    art_top = panel_y + max(pad_y, (panel_h - art_h) / 2.0)
 
     lines: list[str] = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
@@ -269,7 +572,7 @@ def render_terminal_svg(
         "  <defs>",
         '    <linearGradient id="termBg" x1="0%" y1="0%" x2="100%" y2="100%">',
         '      <stop offset="0%" stop-color="#0D1117"/>',
-        '      <stop offset="70%" stop-color="#0D1117"/>',
+        '      <stop offset="72%" stop-color="#0D1117"/>',
         '      <stop offset="100%" stop-color="#081C16"/>',
         "    </linearGradient>",
         '    <linearGradient id="termHeader" x1="0%" y1="0%" x2="100%" y2="0%">',
@@ -283,7 +586,7 @@ def render_terminal_svg(
         "    </linearGradient>",
         '    <linearGradient id="portraitScan" x1="0%" y1="0%" x2="0%" y2="100%">',
         '      <stop offset="0%" stop-color="#34D399" stop-opacity="0"/>',
-        '      <stop offset="50%" stop-color="#34D399" stop-opacity="0.16"/>',
+        '      <stop offset="50%" stop-color="#34D399" stop-opacity="0.07"/>',
         '      <stop offset="100%" stop-color="#34D399" stop-opacity="0"/>',
         "    </linearGradient>",
         '    <filter id="termGlow" x="-25%" y="-25%" width="150%" height="150%">',
@@ -311,11 +614,11 @@ def render_terminal_svg(
         '    <circle cx="48" cy="23" r="6" fill="#FFBD2E"/>',
         '    <circle cx="68" cy="23" r="6" fill="#27C93F"/>',
         f'    <text x="{width // 2}" y="27" text-anchor="middle" fill="#E6EDF3" font-family="{MONO_FONT_STACK}" font-size="12.5" font-weight="700" letter-spacing="1">PIYUSH@GITHUB ~ NEOFETCH</text>',
-        f'    <rect x="942" y="12" width="136" height="22" rx="5" fill="#0D1117" stroke="#065F46" stroke-width="1"/>',
-        f'    <text x="1010" y="27" text-anchor="middle" fill="#34D399" font-family="{MONO_FONT_STACK}" font-size="10.5" font-weight="600">EMERALD NEXUS 2.0</text>',
+        '    <rect x="1002" y="12" width="136" height="22" rx="5" fill="#0D1117" stroke="#065F46" stroke-width="1"/>',
+        '    <text x="1070" y="27" text-anchor="middle" fill="#34D399" font-family="{MONO_FONT_STACK}" font-size="10.5" font-weight="600">EMERALD NEXUS 2.0</text>',
         "",
         "    <!-- Command Line -->",
-        f'    <text x="26" y="68" font-family="{MONO_FONT_STACK}" font-size="13">'
+        f'    <text x="26" y="66" font-family="{MONO_FONT_STACK}" font-size="13">'
         '<tspan fill="#34D399" font-weight="700">piyush@github</tspan>'
         '<tspan fill="#8B949E">:</tspan>'
         '<tspan fill="#10B981" font-weight="700">~</tspan>'
@@ -323,52 +626,62 @@ def render_terminal_svg(
         '<tspan fill="#E6EDF3" font-weight="600">neofetch</tspan>'
         "</text>",
         "",
-        "    <!-- Left Column: Personalized Emerald ASCII Portrait -->",
-        f'    <rect x="{panel_x}" y="{panel_y}" width="{panel_w}" height="{panel_h}" rx="10" fill="#0A0F14" stroke="#065F46" stroke-width="1.1"/>',
+        "    <!-- Left Column: Calibrated High-Definition Emerald ASCII Portrait -->",
+        f'    <rect x="{panel_x}" y="{panel_y}" width="{panel_w}" height="{panel_h}" rx="10" fill="#0D1117" stroke="#065F46" stroke-width="1.1"/>',
         '    <g clip-path="url(#panelClip)">',
-        "      <!-- Faint ambient digital rain at outer portrait edges -->",
+        f'      <g font-family="{MONO_FONT_STACK}" font-size="{font_size}" style="white-space:pre" xml:space="preserve">',
     ]
 
-    for rx_pos, r_size, glyphs, dur, begin in rain_cols:
-        lines.append(
-            f'      <text x="{rx_pos}" y="90" fill="#065F46" opacity="0.32" font-family="{MONO_FONT_STACK}" font-size="{r_size}">'
-            f'{escape(glyphs)}'
-            f'<animate attributeName="y" from="75" to="505" dur="{dur}" begin="{begin}" repeatCount="indefinite"/>'
-            f"</text>"
-        )
+    for r_idx, runs in enumerate(grid):
+        y = round(art_top + (r_idx + 0.85) * line_height, 2)
+        col_cursor = 0
+        visible_runs: list[tuple[str, str]] = []
+        started = False
+        for col_hex, txt in runs:
+            if not started:
+                stripped = txt.lstrip(" ")
+                col_cursor += len(txt) - len(stripped)
+                if not stripped:
+                    continue
+                started = True
+                visible_runs.append((col_hex, stripped))
+            else:
+                visible_runs.append((col_hex, txt))
 
-    lines.append(f'      <g font-family="{MONO_FONT_STACK}" font-size="{font_size}" xml:space="preserve">')
-    for row_idx, runs in enumerate(grid):
-        y = round(art_start_y + row_idx * line_height, 2)
+        if not visible_runs:
+            continue
+
+        row_x = round(panel_x + pad_x + col_cursor * char_advance, 2)
         tspans = "".join(
-            f'<tspan fill="{color}">{escape(text)}</tspan>'
-            for color, text in runs
-            if text
+            f'<tspan fill="{col}">{escape(txt).replace(" ", "&#160;")}</tspan>'
+            for col, txt in visible_runs
+            if txt
         )
-        lines.append(f'        <text x="{art_x}" y="{y}">{tspans}</text>')
-    lines.append("      </g>")
+        lines.append(f'        <text x="{row_x}" y="{y}">{tspans}</text>')
 
+    scan_h = 7.0
     lines.extend(
         [
-            "      <!-- Subtle portrait scanline -->",
-            f'      <rect x="{panel_x}" y="{panel_y - 24}" width="{panel_w}" height="24" fill="url(#portraitScan)">',
-            f'        <animate attributeName="y" from="{panel_y - 24}" to="{panel_y + panel_h}" dur="7s" repeatCount="indefinite"/>',
+            "      </g>",
+            "      <!-- Subtle thin portrait scanline (7% opacity) -->",
+            f'      <rect x="{panel_x}" y="{panel_y - scan_h}" width="{panel_w}" height="{scan_h}" fill="url(#portraitScan)">',
+            f'        <animate attributeName="y" from="{panel_y - scan_h}" to="{panel_y + panel_h}" dur="7.5s" repeatCount="indefinite"/>',
             "      </rect>",
             "    </g>",
             "",
             "    <!-- Right Column: Neofetch System and Development Info -->",
             f'    <g font-family="{MONO_FONT_STACK}">',
-            '      <text x="518" y="102" font-size="15.5" font-weight="700">'
+            '      <text x="562" y="106" font-size="16" font-weight="700">'
             '<tspan fill="#34D399">piyush</tspan>'
             '<tspan fill="#8B949E" font-weight="400">@</tspan>'
             '<tspan fill="#10B981">github</tspan>'
             "</text>",
-            '      <line x1="518" y1="112" x2="1072" y2="112" stroke="#30363D" stroke-width="1"/>',
-            '      <line x1="518" y1="112" x2="660" y2="112" stroke="#10B981" stroke-width="1.6"/>',
+            '      <line x1="562" y1="117" x2="1134" y2="117" stroke="#30363D" stroke-width="1"/>',
+            '      <line x1="562" y1="117" x2="704" y2="117" stroke="#10B981" stroke-width="1.6"/>',
             "",
             "      <!-- System Information Section -->",
-            '      <text x="518" y="134" fill="#34D399" font-size="11.5" font-weight="700" letter-spacing="1.2">SYSTEM INFORMATION</text>',
-            '      <line x1="518" y1="140" x2="1072" y2="140" stroke="#161B22" stroke-width="1"/>',
+            '      <text x="562" y="143" fill="#34D399" font-size="12" font-weight="700" letter-spacing="1.2">SYSTEM INFORMATION</text>',
+            '      <line x1="562" y1="150" x2="1134" y2="150" stroke="#161B22" stroke-width="1"/>',
         ]
     )
 
@@ -380,23 +693,23 @@ def render_terminal_svg(
         ("Memory", "32 GB RAM"),
         ("IDE", "Visual Studio Code / Antigravity"),
     ]
-    y_cursor = 158
+    y_cursor = 172
     for key, val in sys_rows:
         lines.extend(
             [
-                f'      <text x="518" y="{y_cursor}" fill="#10B981" font-size="12.5" font-weight="700">{escape(key)}</text>',
-                f'      <text x="614" y="{y_cursor}" fill="#8B949E" font-size="12.5">:</text>',
-                f'      <text x="630" y="{y_cursor}" fill="#E6EDF3" font-size="12.5">{escape(val)}</text>',
+                f'      <text x="562" y="{y_cursor}" fill="#10B981" font-size="13" font-weight="700">{escape(key)}</text>',
+                f'      <text x="664" y="{y_cursor}" fill="#8B949E" font-size="13">:</text>',
+                f'      <text x="680" y="{y_cursor}" fill="#E6EDF3" font-size="13">{escape(val)}</text>',
             ]
         )
-        y_cursor += 20
+        y_cursor += 23
 
     lines.extend(
         [
             "",
             "      <!-- Development Section -->",
-            '      <text x="518" y="286" fill="#34D399" font-size="11.5" font-weight="700" letter-spacing="1.2">DEVELOPMENT</text>',
-            '      <line x1="518" y1="292" x2="1072" y2="292" stroke="#161B22" stroke-width="1"/>',
+            '      <text x="562" y="324" fill="#34D399" font-size="12" font-weight="700" letter-spacing="1.2">DEVELOPMENT</text>',
+            '      <line x1="562" y1="331" x2="1134" y2="331" stroke="#161B22" stroke-width="1"/>',
         ]
     )
 
@@ -410,56 +723,53 @@ def render_terminal_svg(
         ("Graduation", "2029"),
         ("Focus", "Full Stack Development · DSA"),
     ]
-    y_cursor = 310
+    y_cursor = 353
     for key, val in dev_rows:
         lines.extend(
             [
-                f'      <text x="518" y="{y_cursor}" fill="#10B981" font-size="12.5" font-weight="700">{escape(key)}</text>',
-                f'      <text x="614" y="{y_cursor}" fill="#8B949E" font-size="12.5">:</text>',
-                f'      <text x="630" y="{y_cursor}" fill="#E6EDF3" font-size="12.5">{escape(val)}</text>',
+                f'      <text x="562" y="{y_cursor}" fill="#10B981" font-size="13" font-weight="700">{escape(key)}</text>',
+                f'      <text x="664" y="{y_cursor}" fill="#8B949E" font-size="13">:</text>',
+                f'      <text x="680" y="{y_cursor}" fill="#E6EDF3" font-size="13">{escape(val)}</text>',
             ]
         )
-        y_cursor += 20
+        y_cursor += 23
 
-    # Status row with pulsing green indicator
     lines.extend(
         [
-            f'      <text x="518" y="{y_cursor}" fill="#10B981" font-size="12.5" font-weight="700">Status</text>',
-            f'      <text x="614" y="{y_cursor}" fill="#8B949E" font-size="12.5">:</text>',
-            f'      <circle cx="636" cy="{y_cursor - 4}" r="4" fill="#34D399" filter="url(#termGlow)">',
+            f'      <text x="562" y="{y_cursor}" fill="#10B981" font-size="13" font-weight="700">Status</text>',
+            f'      <text x="664" y="{y_cursor}" fill="#8B949E" font-size="13">:</text>',
+            f'      <circle cx="686" cy="{y_cursor - 4}" r="4.2" fill="#34D399" filter="url(#termGlow)">',
             '        <animate attributeName="opacity" values="1;0.3;1" dur="1.9s" repeatCount="indefinite"/>',
             "      </circle>",
-            f'      <text x="648" y="{y_cursor}" fill="#A7F3D0" font-size="12.5" font-weight="600">Learning &amp; Building</text>',
+            f'      <text x="699" y="{y_cursor}" fill="#A7F3D0" font-size="13" font-weight="600">Learning &amp; Building</text>',
         ]
     )
 
-    # Color swatches
     swatches = ["#0D1117", "#161B22", "#065F46", "#10B981", "#34D399", "#A7F3D0", "#E6EDF3"]
-    lines.append('      <g transform="translate(518, 484)">')
+    lines.append('      <g transform="translate(562, 558)">')
     for idx, col in enumerate(swatches):
         lines.append(
-            f'        <rect x="{idx * 32}" y="0" width="26" height="12" rx="3" fill="{col}" stroke="#30363D" stroke-width="0.8"/>'
+            f'        <rect x="{idx * 34}" y="0" width="28" height="13" rx="3" fill="{col}" stroke="#30363D" stroke-width="0.8"/>'
         )
     lines.append("      </g>")
     lines.append("    </g>")
 
-    # Terminal Footer Bar
     lines.extend(
         [
             "",
             "    <!-- Footer Prompt and GitHub Handle -->",
-            f'    <line x1="4" y1="504" x2="{width - 4}" y2="504" stroke="#161B22" stroke-width="1"/>',
+            f'    <line x1="4" y1="578" x2="{width - 4}" y2="578" stroke="#161B22" stroke-width="1"/>',
             f'    <g font-family="{MONO_FONT_STACK}" font-size="12">',
-            '      <text x="26" y="525">'
+            '      <text x="26" y="598">'
             '<tspan fill="#34D399" font-weight="700">piyush@github</tspan>'
             '<tspan fill="#8B949E">:</tspan>'
             '<tspan fill="#10B981" font-weight="700">~</tspan>'
             '<tspan fill="#8B949E">$ </tspan>'
             "</text>",
-            '      <rect x="148" y="513" width="8.5" height="14" rx="1.5" fill="#34D399">',
+            '      <rect x="148" y="586" width="8.5" height="14" rx="1.5" fill="#34D399">',
             '        <animate attributeName="opacity" values="1;1;0;0;1" dur="1.1s" repeatCount="indefinite"/>',
             "      </rect>",
-            f'      <text x="1072" y="525" text-anchor="end" fill="#8B949E">github.com/piyushsamanta10-cmd</text>',
+            '      <text x="1134" y="598" text-anchor="end" fill="#8B949E">github.com/piyushsamanta10-cmd</text>',
             "    </g>",
             "  </g>",
             f'  <rect x="4" y="4" width="{width - 8}" height="{height - 8}" rx="14" ry="14" fill="none" stroke="url(#termBorder)" stroke-width="1.4"/>',
@@ -469,71 +779,100 @@ def render_terminal_svg(
     return "\n".join(lines) + "\n"
 
 
-def parse_crop(value: str) -> tuple[float, float, float, float]:
-    """Parse comma-separated normalized crop box (left,top,right,bottom)."""
-    parts = [float(p.strip()) for p in value.split(",")]
-    if len(parts) != 4:
-        raise argparse.ArgumentTypeError("Crop must have 4 comma-separated floats.")
-    return (parts[0], parts[1], parts[2], parts[3])
+def generate_candidates(
+    src_path: Path,
+    preview_dir: Path,
+) -> dict[str, tuple[Path, int, int, int]]:
+    """Generate cropped/segmented PNGs and all 4 candidate SVGs (A, B, C, D)."""
+    preview_dir.mkdir(parents=True, exist_ok=True)
+    results: dict[str, tuple[Path, int, int, int]] = {}
+
+    # Save cropped & background-removed PNG previews using Candidate D crop framing
+    crop_bgr, seg_bgr, _, _ = crop_and_segment(src_path, bottom_mult=1.48)
+    cv2.imwrite(str(preview_dir / "cropped_original.png"), crop_bgr)
+    cv2.imwrite(str(preview_dir / "cropped_segmented.png"), seg_bgr)
+
+    for key in ("A", "B", "C", "D"):
+        preset = CANDIDATE_PRESETS[key]
+        _, s_bgr, alpha, fbox = crop_and_segment(src_path, bottom_mult=preset.bottom_mult)
+        tone_map, alpha_map = enhance_portrait_luminance(s_bgr, alpha, fbox, preset)
+        grid = sample_ascii_grid(tone_map, alpha_map, preset)
+        svg_str = render_portrait_svg(
+            grid=grid,
+            cols=preset.cols,
+            label=preset.title,
+            target_display_width=540.0,
+            include_scanline=True,
+        )
+        out_svg = preview_dir / f"candidate_{key.lower()}.svg"
+        out_svg.write_text(svg_str, encoding="utf-8")
+        results[key] = (out_svg, preset.cols, len(grid), len(svg_str))
+        print(
+            f"Candidate {key}: {out_svg.name} | {preset.cols}x{len(grid)} | {len(svg_str)} B"
+        )
+
+    return results
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Generate an Emerald Nexus ASCII portrait SVG from a local photograph."
+        description="Generate Emerald Nexus ASCII portrait candidates and SVGs."
     )
-    parser.add_argument("--input", default=None, help="Path to source photograph (default: assets/portrait.jpg)")
-    parser.add_argument("--output", default="assets/ascii-portrait.svg", help="Output SVG path")
-    parser.add_argument("--cols", type=int, default=116, help="Number of ASCII character columns (100-150)")
-    parser.add_argument("--aspect", type=float, default=0.47, help="Monospace width/height ratio correction")
-    parser.add_argument("--crop", type=parse_crop, default=(0.24, 0.04, 0.85, 0.56), help="Normalized crop box")
-    parser.add_argument("--contrast", type=float, default=1.4, help="Contrast multiplier")
-    parser.add_argument("--sharpness", type=float, default=1.8, help="Sharpness multiplier")
-    parser.add_argument("--gamma", type=float, default=0.78, help="Luminance gamma")
-    parser.add_argument("--no-scanline", action="store_true", help="Disable animated scanline overlay")
-    parser.add_argument("--terminal-out", default=None, help="Optional path to regenerate Neofetch terminal SVG (e.g. assets/terminal.svg)")
-    parser.add_argument("--terminal-cols", type=int, default=102, help="ASCII column width embedded inside terminal.svg")
+    parser.add_argument("--input", default=None, help="Source portrait path")
+    parser.add_argument(
+        "--candidates-dir",
+        default=None,
+        help="Generate all 4 candidate SVGs + segmented previews into directory",
+    )
+    parser.add_argument(
+        "--preset",
+        choices=("A", "B", "C", "D"),
+        default="B",
+        help="Preset variant when generating production assets (default: B)",
+    )
+    parser.add_argument("--output", default=None, help="Production ascii-portrait.svg path")
+    parser.add_argument(
+        "--terminal-out",
+        default=None,
+        help="Optional Neofetch terminal.svg output path (e.g. assets/terminal.svg)",
+    )
     args = parser.parse_args()
 
-    repo_root = Path(__file__).resolve().parent.parent
     src_path = resolve_input_path(args.input)
-    out_path = Path(args.output)
+    repo_root = Path(__file__).resolve().parent.parent
+
+    if args.candidates_dir:
+        out_dir = Path(args.candidates_dir)
+        if not out_dir.is_absolute():
+            out_dir = repo_root / out_dir
+        generate_candidates(src_path, out_dir)
+        return
+
+    preset = CANDIDATE_PRESETS[args.preset]
+    _, s_bgr, alpha, fbox = crop_and_segment(src_path, bottom_mult=preset.bottom_mult)
+    tone_map, alpha_map = enhance_portrait_luminance(s_bgr, alpha, fbox, preset)
+    grid = sample_ascii_grid(tone_map, alpha_map, preset)
+
+    out_path = Path(args.output) if args.output else repo_root / "assets" / "ascii-portrait.svg"
     if not out_path.is_absolute():
         out_path = repo_root / out_path
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-
-    grid = build_ascii_rows(
-        image_path=src_path,
-        cols=args.cols,
-        aspect=args.aspect,
-        crop_box=args.crop,
-        contrast=args.contrast,
-        sharpness=args.sharpness,
-        gamma=args.gamma,
-    )
-    svg_content = render_svg(
+    svg_str = render_portrait_svg(
         grid=grid,
-        cols=args.cols,
-        include_scanline=not args.no_scanline,
+        cols=preset.cols,
+        label="PIYUSH SAMANTA // EMERALD ASCII",
+        target_display_width=540.0,
+        include_scanline=True,
     )
-    out_path.write_text(svg_content, encoding="utf-8")
-    print(f"Generated {out_path} from {src_path.name} ({args.cols}x{len(grid)}, {len(svg_content)} bytes)")
+    out_path.write_text(svg_str, encoding="utf-8")
+    print(f"Generated {out_path} ({preset.cols}x{len(grid)}, {len(svg_str)} B)")
 
     if args.terminal_out:
         term_path = Path(args.terminal_out)
         if not term_path.is_absolute():
             term_path = repo_root / term_path
-        term_grid = build_ascii_rows(
-            image_path=src_path,
-            cols=args.terminal_cols,
-            aspect=args.aspect,
-            crop_box=args.crop,
-            contrast=args.contrast,
-            sharpness=args.sharpness,
-            gamma=args.gamma,
-        )
-        term_svg = render_terminal_svg(grid=term_grid, cols=args.terminal_cols)
+        term_svg = render_terminal_svg(grid=grid, cols=preset.cols)
         term_path.write_text(term_svg, encoding="utf-8")
-        print(f"Generated {term_path} ({args.terminal_cols}x{len(term_grid)}, {len(term_svg)} bytes)")
+        print(f"Generated {term_path} ({preset.cols}x{len(grid)}, {len(term_svg)} B)")
 
 
 if __name__ == "__main__":

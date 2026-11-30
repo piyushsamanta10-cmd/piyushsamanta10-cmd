@@ -1,4 +1,4 @@
-# Local source portraits (keep private / untracked)
+# Local source portraits and preview artifacts (keep private / untracked)
 assets/portrait.jpg
 assets/portrait.*
 assets/IMG_*.jpg
@@ -6,6 +6,7 @@ assets/IMG_*.jpeg
 assets/*.jpg
 assets/*.jpeg
 assets/*.png
+assets/previews/
 
 # Python artifacts
 __pycache__/
