@@ -1,0 +1,177 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-label="Piyush Samanta — CSE Student and Aspiring Software Developer">
+  <defs>
+    <!-- Primary dark-to-emerald canvas gradient -->
+    <linearGradient id="hdrBgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D1117"/>
+      <stop offset="52%" stop-color="#111A22"/>
+      <stop offset="82%" stop-color="#092920"/>
+      <stop offset="100%" stop-color="#065F46"/>
+    </linearGradient>
+
+    <!-- Radial emerald nexus aura -->
+    <radialGradient id="hdrAura" cx="50%" cy="44%" r="48%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0.22"/>
+      <stop offset="55%" stop-color="#065F46" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#0D1117" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Layered wave gradients -->
+    <linearGradient id="waveBackGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#065F46" stop-opacity="0.45"/>
+      <stop offset="50%" stop-color="#10B981" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#065F46" stop-opacity="0.45"/>
+    </linearGradient>
+
+    <linearGradient id="waveMidGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#065F46" stop-opacity="0.72"/>
+      <stop offset="50%" stop-color="#10B981" stop-opacity="0.58"/>
+      <stop offset="100%" stop-color="#065F46" stop-opacity="0.72"/>
+    </linearGradient>
+
+    <linearGradient id="waveFrontGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D1117" stop-opacity="0.92"/>
+      <stop offset="50%" stop-color="#092920" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#0D1117" stop-opacity="0.92"/>
+    </linearGradient>
+
+    <!-- Border and accent gradients -->
+    <linearGradient id="hdrBorderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#30363D"/>
+      <stop offset="50%" stop-color="#10B981" stop-opacity="0.65"/>
+      <stop offset="100%" stop-color="#34D399" stop-opacity="0.55"/>
+    </linearGradient>
+
+    <linearGradient id="ruleGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#0D1117" stop-opacity="0"/>
+      <stop offset="30%" stop-color="#065F46"/>
+      <stop offset="50%" stop-color="#34D399"/>
+      <stop offset="70%" stop-color="#065F46"/>
+      <stop offset="100%" stop-color="#0D1117" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Soft emerald glow filter -->
+    <filter id="emeraldGlow" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="3" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+
+    <clipPath id="hdrClip">
+      <rect x="2" y="2" width="1196" height="316" rx="16" ry="16"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#hdrClip)">
+    <!-- Background Canvas -->
+    <rect x="2" y="2" width="1196" height="316" fill="url(#hdrBgGrad)"/>
+    <rect x="2" y="2" width="1196" height="316" fill="url(#hdrAura)"/>
+
+    <!-- Subtle architectural grid lines -->
+    <g stroke="#161B22" stroke-width="1" opacity="0.65">
+      <line x1="0" y1="64" x2="1200" y2="64"/>
+      <line x1="0" y1="128" x2="1200" y2="128"/>
+      <line x1="0" y1="192" x2="1200" y2="192"/>
+      <line x1="200" y1="0" x2="200" y2="256"/>
+      <line x1="400" y1="0" x2="400" y2="256"/>
+      <line x1="800" y1="0" x2="800" y2="256"/>
+      <line x1="1000" y1="0" x2="1000" y2="256"/>
+    </g>
+
+    <!-- Subtle futuristic circuit patterns (Left) -->
+    <g fill="none" stroke="#065F46" stroke-width="1.4" opacity="0.8">
+      <polyline points="44,58 132,58 156,82 238,82"/>
+      <polyline points="44,116 98,116 118,136 196,136"/>
+      <polyline points="72,188 152,188 176,164 252,164"/>
+    </g>
+    <g fill="none" stroke="#10B981" stroke-width="1.2" opacity="0.5">
+      <polyline points="132,58 148,42 214,42"/>
+      <polyline points="152,188 172,208 232,208"/>
+    </g>
+    <!-- Circuit glowing nodes (Left) -->
+    <g filter="url(#emeraldGlow)">
+      <circle cx="44" cy="58" r="3" fill="#10B981"/>
+      <circle cx="238" cy="82" r="3.2" fill="#34D399">
+        <animate attributeName="opacity" values="1;0.35;1" dur="3.2s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="196" cy="136" r="2.8" fill="#10B981"/>
+      <circle cx="252" cy="164" r="3" fill="#34D399">
+        <animate attributeName="opacity" values="0.4;1;0.4" dur="2.8s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="214" cy="42" r="2.5" fill="#34D399"/>
+      <circle cx="232" cy="208" r="2.5" fill="#10B981"/>
+    </g>
+
+    <!-- Subtle futuristic circuit patterns (Right) -->
+    <g fill="none" stroke="#065F46" stroke-width="1.4" opacity="0.8">
+      <polyline points="1156,58 1068,58 1044,82 962,82"/>
+      <polyline points="1156,116 1102,116 1082,136 1004,136"/>
+      <polyline points="1128,188 1048,188 1024,164 948,164"/>
+    </g>
+    <g fill="none" stroke="#10B981" stroke-width="1.2" opacity="0.5">
+      <polyline points="1068,58 1052,42 986,42"/>
+      <polyline points="1048,188 1028,208 968,208"/>
+    </g>
+    <!-- Circuit glowing nodes (Right) -->
+    <g filter="url(#emeraldGlow)">
+      <circle cx="1156" cy="58" r="3" fill="#10B981"/>
+      <circle cx="962" cy="82" r="3.2" fill="#34D399">
+        <animate attributeName="opacity" values="0.4;1;0.4" dur="3.2s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="1004" cy="136" r="2.8" fill="#10B981"/>
+      <circle cx="948" cy="164" r="3" fill="#34D399">
+        <animate attributeName="opacity" values="1;0.35;1" dur="2.8s" repeatCount="indefinite"/>
+      </circle>
+      <circle cx="986" cy="42" r="2.5" fill="#34D399"/>
+      <circle cx="968" cy="208" r="2.5" fill="#10B981"/>
+    </g>
+
+    <!-- Small uppercase EMERALD NEXUS label -->
+    <g>
+      <rect x="502" y="42" width="196" height="28" rx="14" fill="#161B22" fill-opacity="0.9" stroke="#065F46" stroke-width="1.2"/>
+      <circle cx="520" cy="56" r="3" fill="#34D399" filter="url(#emeraldGlow)">
+        <animate attributeName="opacity" values="1;0.35;1" dur="2.4s" repeatCount="indefinite"/>
+      </circle>
+      <text x="605" y="60" text-anchor="middle" fill="#34D399" font-family="'JetBrains Mono', 'Fira Code', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="11.5" font-weight="700" letter-spacing="3">EMERALD NEXUS</text>
+    </g>
+
+    <!-- Large centered Name -->
+    <text x="600" y="132" text-anchor="middle" fill="#E6EDF3" font-family="'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif" font-size="52" font-weight="800" letter-spacing="1">Piyush Samanta</text>
+
+    <!-- Subtle emerald divider rule with center diamond -->
+    <line x1="330" y1="154" x2="870" y2="154" stroke="url(#ruleGrad)" stroke-width="1.5"/>
+    <polygon points="600,148 606,154 600,160 594,154" fill="#34D399" filter="url(#emeraldGlow)"/>
+
+    <!-- Professional Subtitle (XML-escaped ampersand) -->
+    <text x="600" y="188" text-anchor="middle" fill="#34D399" font-family="'JetBrains Mono', 'Fira Code', 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace" font-size="19.5" font-weight="600" letter-spacing="0.4">CSE Student &amp; Aspiring Software Developer</text>
+
+    <!-- Layered Seamless Animated Waves at Bottom -->
+    <!-- Wave Layer 1 (Back, period 1200, leftward) -->
+    <g>
+      <path d="M 0 246 C 300 214, 300 278, 600 246 C 900 214, 900 278, 1200 246 C 1500 214, 1500 278, 1800 246 C 2100 214, 2100 278, 2400 246 L 2400 320 L 0 320 Z" fill="url(#waveBackGrad)">
+        <animateTransform attributeName="transform" type="translate" from="0 0" to="-1200 0" dur="16s" repeatCount="indefinite"/>
+      </path>
+    </g>
+
+    <!-- Wave Layer 2 (Middle, period 600, rightward) -->
+    <g>
+      <path d="M 0 264 C 150 288, 150 240, 300 264 C 450 288, 450 240, 600 264 C 750 288, 750 240, 900 264 C 1050 288, 1050 240, 1200 264 C 1350 288, 1350 240, 1500 264 C 1650 288, 1650 240, 1800 264 L 1800 320 L 0 320 Z" fill="url(#waveMidGrad)">
+        <animateTransform attributeName="transform" type="translate" from="-600 0" to="0 0" dur="12s" repeatCount="indefinite"/>
+      </path>
+    </g>
+
+    <!-- Wave Layer 3 (Front with glowing crest, period 1200, leftward) -->
+    <g>
+      <path d="M 0 282 C 300 302, 300 262, 600 282 C 900 302, 900 262, 1200 282 C 1500 302, 1500 262, 1800 282 C 2100 302, 2100 262, 2400 282 L 2400 320 L 0 320 Z" fill="url(#waveFrontGrad)">
+        <animateTransform attributeName="transform" type="translate" from="0 0" to="-1200 0" dur="10s" repeatCount="indefinite"/>
+      </path>
+      <path d="M 0 282 C 300 302, 300 262, 600 282 C 900 302, 900 262, 1200 282 C 1500 302, 1500 262, 1800 282 C 2100 302, 2100 262, 2400 282" fill="none" stroke="#34D399" stroke-opacity="0.55" stroke-width="1.6">
+        <animateTransform attributeName="transform" type="translate" from="0 0" to="-1200 0" dur="10s" repeatCount="indefinite"/>
+      </path>
+    </g>
+  </g>
+
+  <!-- Crisp rounded outer frame -->
+  <rect x="2" y="2" width="1196" height="316" rx="16" ry="16" fill="none" stroke="url(#hdrBorderGrad)" stroke-width="1.5"/>
+</svg>

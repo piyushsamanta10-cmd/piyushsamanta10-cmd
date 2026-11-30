@@ -3,7 +3,7 @@
 <!-- 1. Animated Hero Banner -->
 <div align="center">
   <img
-    src="https://capsule-render.vercel.app/api?type=waving&color=0:0D1117,50:065F46,100:10B981&height=230&section=header&text=Piyush%20Samanta&fontSize=48&fontColor=E6EDF3&fontAlignY=38&desc=CSE%20Student%20%26%20Aspiring%20Software%20Developer&descSize=19&descColor=34D399&descAlignY=58&animation=fadeIn"
+    src="./assets/header.svg"
     alt="Piyush Samanta — CSE Student & Aspiring Software Developer animated emerald banner"
     width="100%"
   />
@@ -323,7 +323,7 @@ const developer = {
 <!-- 13. Animated Footer -->
 <div align="center">
   <img
-    src="https://capsule-render.vercel.app/api?type=waving&color=0:0D1117,50:065F46,100:10B981&height=120&section=footer&text=Building%20ideas%20into%20digital%20experiences.&fontSize=18&fontColor=E6EDF3&fontAlignY=72&animation=fadeIn"
+    src="./assets/footer.svg"
     alt="Building ideas into digital experiences — animated emerald footer"
     width="100%"
   />
