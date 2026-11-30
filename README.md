@@ -330,16 +330,6 @@ const developer = {
 ## `[::]` Pac-Man Contribution Graph
 
 <div align="center">
-  <a href="https://github.com/piyushsamanta10-cmd/piyushsamanta10-cmd/actions/workflows/pacman.yml">
-    <img
-      src="https://img.shields.io/badge/Pac--Man%20Contribution%20Graph-Pending%20First%20Workflow%20Run-0D1117?style=for-the-badge&logo=githubactions&logoColor=34D399&labelColor=065F46"
-      alt="Run Generate Pac-Man Contribution Graph workflow to enable animated SVG"
-    />
-  </a>
-</div>
-
-<!-- Enable after running .github/workflows/pacman.yml once to populate the pacman-output branch:
-<div align="center">
   <picture>
     <source
       media="(prefers-color-scheme: dark)"
@@ -356,7 +346,6 @@ const developer = {
     />
   </picture>
 </div>
--->
 
 <br />
 
